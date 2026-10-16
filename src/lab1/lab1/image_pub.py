@@ -13,6 +13,9 @@ class ImagePublisher(Node):
         #  - create a CvBridge
         #  - create a publisher on a NEW image topic (e.g. ".../image_raw_flipped")
         #  - subscribe to the RGB image topic of the head camera
+        self.bridge = CvBridge()
+        self.camera_pub = self.create_publisher(Image, "camera_topic", 1)
+        self.tiago_camera_sub = self.create_subscription(Image, "/head_front_camera/rgb/image_raw", self.callback, 1)
 
     def callback(self, msg):
         # TODO:
@@ -20,6 +23,10 @@ class ImagePublisher(Node):
         #  - create a new image (e.g. flip it vertically with cv2.flip)
         #  - convert it back to a ROS Image message and publish it
         #  - check the result with rqt_image_view (slide "How to visualize the camera images?")
+        img_np = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
+        img_flipped = cv2.flip(img_np, 0) # just for example
+        img_msg = self.bridge.cv2_to_imgmsg(img_flipped, encoding="bgr8")
+        self.camera_pub.publish(img_msg)
         pass
 
 

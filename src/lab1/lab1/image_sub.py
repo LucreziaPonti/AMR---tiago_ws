@@ -13,15 +13,18 @@ class ImageSubscriber(Node):
         #  - create a CvBridge
         #  - subscribe to the RGB image topic of the head camera
         #    (see slide "Tiago RGBD Head Camera - ROS Topics", or use `ros2 topic list`)
+        self.bridge = CvBridge()
+        self.camera_sub = self.create_subscription(Image, "camera_topic", self.callback, 1)
 
     def callback(self, msg):
         # TODO:
         #  - convert the ROS Image message to an OpenCV image ("bgr8")
+        self.img = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
         #  - display it with cv2.imshow + cv2.waitKey(1)
+        cv2.imshow("Camera Image", self.img)
+        cv2.waitKey(1)
         pass
 
-
-##### prova per capire se github sta funzionando o no
 
 def main(args=None):
     rclpy.init(args=args)
