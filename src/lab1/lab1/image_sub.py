@@ -21,6 +21,8 @@ class ImageSubscriber(Node):
         pass
 
 
+##### prova per capire se github sta funzionando o no
+
 def main(args=None):
     rclpy.init(args=args)
 
