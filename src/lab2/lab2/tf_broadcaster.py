@@ -17,18 +17,35 @@ class FramePublisher(Node):
 
         # TODO (slide "Tf Broadcaster"):
         #  - create a TransformBroadcaster and store it in self.tf_broadcaster
+        self.tf_broadcaster = TransformBroadcaster(self)
         #  - create a timer that calls self.publish_frame at 10 Hz (every 0.1 s)
+        self.timer = self.create_timer(0.1, self.publish_frame)
 
     def publish_frame(self):
         # TODO (slide "Tf Broadcaster", 2nd page):
         #  1. create a TransformStamped message
+        t = TransformStamped()
         #  2. fill the header: stamp (current time from self.get_clock()),
         #     frame_id = parent frame, child_frame_id = child frame
+        t.header.stamp = self.get_clock().now().to_msg()
+        t.header.frame_id = self.parent_name
+        t.child_frame_id = self.child_name
         #  3. translation of the child frame w.r.t. the parent: x=1.0, y=0.0, z=1.0
+        t.transform.translation.x = 1.0
+        t.transform.translation.y = 0.0
+        t.transform.translation.z = 1.0
         #  4. orientation: a rotation of 45 deg (np.pi/4) around the X axis.
         #     Build it with PyKDL (kdl.Rotation() + DoRotX), get the quaternion
         #     with GetQuaternion() -> (x, y, z, w) and copy it into the message
+        rot = kdl.Rotation()
+        rot.DoRotX(np.pi/4)
+        quat = rot.GetQuaternion()
+        t.transform.rotation.x = quat[0]
+        t.transform.rotation.y = quat[1]
+        t.transform.rotation.z = quat[2]
+        t.transform.rotation.w = quat[3]
         #  5. send the transform with self.tf_broadcaster.sendTransform(...)
+        self.tf_broadcaster.sendTransform(t)
         #  6. check the result in Rviz by adding a TF display
         pass
 
