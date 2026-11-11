@@ -3,7 +3,8 @@ from rclpy.node import Node
 from std_srvs.srv import Empty
 
 #######
-# reset localization through the service call to /reinitialize_global_localization
+# reset the amcl localization through the service call to /reinitialize_global_localization
+# use it if the autonomous localization node is not able to localize the robot in the map after a while
 #######
 
 

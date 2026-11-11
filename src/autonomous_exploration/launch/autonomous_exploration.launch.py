@@ -8,6 +8,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 TURTLEBOT3_MODEL = os.environ['TURTLEBOT3_MODEL']
+MAP_PATH=os.environ['MY_MAP_PATH']
 
 
 def generate_launch_description():
@@ -15,7 +16,9 @@ def generate_launch_description():
     x_pose = LaunchConfiguration('x_pose', default='-2.0')
     y_pose = LaunchConfiguration('y_pose', default='-0.5')
     world = LaunchConfiguration('world', default='turtlebot3_world')
+    map_path = MAP_PATH+'.yaml'
     param_file_name = TURTLEBOT3_MODEL + '.yaml'
+    
     param_dir = os.path.join(
         get_package_share_directory('turtlebot3_navigation2'),
         'param', 'humble', param_file_name)   
@@ -41,13 +44,12 @@ def generate_launch_description():
             'y_pose': y_pose
         }.items()
     )
-
     navigation_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([os.path.join(
             get_package_share_directory('nav2_bringup'), 'launch'),
             '/bringup_launch.py']),
         launch_arguments={
-            'map': '/map.yaml',
+            'map': map_path,
             'use_sim_time': use_sim_time,
             'slam': 'True',
             'params_file': param_dir}.items(),

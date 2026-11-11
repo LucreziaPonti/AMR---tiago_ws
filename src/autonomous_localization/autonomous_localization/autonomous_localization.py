@@ -7,6 +7,7 @@ from nav_msgs.msg import Odometry
 
 TWO_PI = 6.28
 ROTATION_VELOCITY = - 0.6
+LINEAR_VELOCITY= 0.2
 
 ######### 
 # in this node we make the robot move around a bit and we subscribe to the 
@@ -46,7 +47,7 @@ class InitialPositionNode(Node):
         self.publisher = self.create_publisher(Twist, 'cmd_vel', 10)
 
         # initialize parameters and msgs
-        self.covariance_treshold = 0.07
+        self.covariance_threshold = 0.07
         self.covariance_msg = PoseWithCovarianceStamped()
         self.amcl_received = False ### added by jack
         self.tb3_pose = [0.0, 0.0, 0.0]
@@ -103,7 +104,7 @@ class InitialPositionNode(Node):
     def localization(self):
         while rclpy.ok():
             self.get_logger().info('Localization in progress...')
-            self.rotate()
+            self.move_around()
             # og command from prof
             # rclpy.spin_once(self, timeout_sec=1) 
             ### change by jack 
@@ -117,7 +118,7 @@ class InitialPositionNode(Node):
             self.get_logger().warn('No amcl_pose received yet.')
             return False
         covariance_values = self.covariance_msg.pose.covariance #store the covariance read from the amcl topic
-        if np.max(covariance_values) < self.covariance_treshold:
+        if np.max(covariance_values) < self.covariance_threshold:
             self.get_logger().info('Covariance below the threshold.')
             self.get_logger().info('Robot is localized.')
             return True
@@ -126,41 +127,36 @@ class InitialPositionNode(Node):
             return False
 
     # Comandi di moto
-    def rotate(self):
+    def rotate(self,vel, turns):
         vel_msg = Twist()
-        ### option 1: rotate in place
-        '''
         vel_msg.angular.z = ROTATION_VELOCITY
         self.publisher.publish(vel_msg)
         self.get_logger().info('Publishing: "%s"' % vel_msg)
         ### added by jack  
-        self.spin_for(TWO_PI / 4*abs(ROTATION_VELOCITY))   # allow some time to rotate
+        self.spin_for(turns*TWO_PI / abs(ROTATION_VELOCITY))   # allow some time to rotate
         ### prof og command:
         # time.sleep(- TWO_PI / vel_msg.angular.z)
         self.stop() #stop the robot after rotation
-        '''
 
-        ### option 2: move forward a bit and rotate
-        vel_msg.linear.x = 0.0
-        vel_msg.angular.z = ROTATION_VELOCITY
-        self.publisher.publish(vel_msg)
-        self.get_logger().info('Publishing: "%s"' % vel_msg)
-        ### added by jack  
-        self.spin_for(TWO_PI / abs(ROTATION_VELOCITY))   # allow some time to rotate
-        ### prof og command:
-        # time.sleep(- TWO_PI / vel_msg.angular.z)
-        self.stop() #stop the robot after rotation
-        self.spin_for(1.0)   # allow some time to move forward
-        vel_msg.linear.x = 0.2
+
+    def move_forward(self,vel,time):
+        vel_msg = Twist()
+        vel_msg.linear.x = vel
         vel_msg.angular.z = 0.0
         self.publisher.publish(vel_msg)
         self.get_logger().info('Publishing: "%s"' % vel_msg)
         ### added by jack  
-        self.spin_for(3.0)   # allow some time to move forward
+        self.spin_for(time)   # allow some time to move forward
         self.stop() #stop the robot after moving forward
         
         
-
+    def move_around(self):
+        #option 1:
+        # self.rotate(1)  # rotate in place for 1 turn
+        #option 2:
+        self.move_forward(LINEAR_VELOCITY,2)  # move forward for 2 seconds
+        self.rotate(ROTATION_VELOCITY,1.25)  # rotate in place for 1 turn
+        
 
     def stop(self):
         vel_msg = Twist()
