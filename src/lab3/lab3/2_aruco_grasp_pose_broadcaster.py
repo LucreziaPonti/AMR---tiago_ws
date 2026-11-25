@@ -22,25 +22,52 @@ class ArucoGraspBroadcaster(Node):
 
         # TODO (slides "Task 2: Broadcast TFs" and "Task 2: Broadcast TFs (Hints)"):
         #  - subscribe to /aruco_single/transform (TransformStamped) with self.get_aruco_callback
-        #  - create a TransformBroadcaster and store it in self.tf_broadcaster (see Lab 2)
-        #  - create a tf2 Buffer (self.tf_buffer) and a TransformListener (see Lab 1)
-        #  - create timers (e.g. every 0.1 s) that call self.timer_tf_base,
+        self.aruco_sub = self.create_subscription(TransformStamped, 'aruco_single/transform', self.get_aruco_callback, 1)
+        #  - create a TransformBroadcaster and store it in self.tf_broadcaster (see Lab 2 - tf_broadcaster)
+        self.tf_broadcaster = TransformBroadcaster(self)
+        #  - create a tf2 Buffer (self.tf_buffer) and a TransformListener (see Lab 1 - point_proj)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        #  - create timers (e.g. every 0.1 s) that call self.timer_tf_base, (lab2 - tf_broadcaster)
         #    self.publish_frame_target and self.publish_frame_approach
+        self.timer_tf_base = self.create_timer(0.1, self.timer_tf_base)
+        self.timer_target = self.create_timer(0.1, self.publish_frame_target)
+        self.timer_approach = self.create_timer(0.1, self.publish_frame_approach)
+
 
     def get_aruco_callback(self, msg):
         # TODO: convert msg into a PyKDL Frame (as in Task 1) and store it in self.frame_aruco
-        pass
+
+        self.frame_aruco = self.get_frame_kdl(msg)
+        return
 
     def get_frame_kdl(self, tf):
         # TODO: convert a TransformStamped (tf) into a PyKDL Frame and return it
-        pass
+        
+        #  1. build a PyKDL Vector from msg.transform.translation (x, y, z)
+        position = Vector(tf.transform.translation.x,tf.transform.translation.y,tf.transform.translation.z)
+        #  2. build a PyKDL Rotation from msg.transform.rotation
+        #     (Rotation.Quaternion(x, y, z, w))
+        rotation = Rotation.Quaternion(tf.transform.rotation.x,tf.transform.rotation.y,tf.transform.rotation.z,tf.transform.rotation.w)
+        #  3. combine them into a PyKDL Frame (Frame(rotation, vector)):
+        #     this is the pose of the marker w.r.t. the camera frame
+        #     (msg.header.frame_id)
+        frame = Frame(rotation, position)
+        return frame
+        
 
     def timer_tf_base(self):
-        # TODO (see the TF listener of Lab 1):
+        # TODO (see the TF listener of Lab 1 - point_proj):
         #  - look up the transformation base_link -> head_front_camera_rgb_optical_frame
         #    with self.tf_buffer.lookup_transform(...) and store it in self.t_base
         #  - catch the TransformException raised while the transformation is not available yet
-        pass
+        try:
+            self.t_base = self.tf_buffer.lookup_transform(self.robot_base_frame, self.camera_frame, rclpy.time.Time())
+        except TransformException as ex:
+            self.get_logger().info("Could not transform!")
+            return
+
+        return
 
     def publish_frame_target(self):
         # Nothing to publish until both transformations are known
@@ -53,8 +80,12 @@ class ArucoGraspBroadcaster(Node):
 
         # TODO (slide "Task 2: Broadcast TFs (Hints)"):
         #  1. convert self.t_base into a PyKDL Frame (base_link -> camera)
+        frame_base = self.get_frame_kdl(self.t_base)
         #  2. concatenate the transformations: T_base_target = T_base_camera * T_camera_marker
+        frame_base_target = frame_base * self.frame_aruco
         #  3. publish the result with self.publish_frame(frame, self.frame_target_name)
+        self.publish_frame(frame_base_target, self.frame_target_name)
+        
 
     def publish_frame_approach(self):
         # Nothing to publish until both transformations are known
@@ -63,12 +94,19 @@ class ArucoGraspBroadcaster(Node):
 
         # TODO (slide "Task 2: Broadcast TFs (Hints)"):
         #  1. compute T_base_target as in publish_frame_target
+        frame_base = self.get_frame_kdl(self.t_base)
+        frame_base_target = frame_base * self.frame_aruco
         #  2. add the offset along the z-axis of the marker:
         #     T_base_approach = T_base_target * T_target_approach,
         #     with T_target_approach = Frame(Rotation(), Vector(0, 0, 0.5))
+        frame_target_approach=Frame(Rotation(), Vector(0, 0, 0.5))
+        frame_base_approach= frame_base_target*frame_target_approach
         #  3. Task 3 (slide "Task 3: ... (Setup)"): how should this frame be rotated
         #     to grasp the marker from the "top"? (see PyKDL Rotation.DoRotX/Y/Z)
+        ### I would rotate the frame og 90 degrees about the y axix (green one in rviz) so that the x axis (red one) points down
+        frame_base_approach.M.DoRotY(np.pi / 2)
         #  4. publish the result with self.publish_frame(frame, self.frame_approach_name)
+        self.publish_frame(frame_base_approach, self.frame_approach_name)
 
     def publish_frame(self, frame, tf_name):
         # TODO (see the tf_broadcaster of Lab 2):
@@ -78,6 +116,23 @@ class ArucoGraspBroadcaster(Node):
         #  3. translation from frame.p (frame.p.x(), frame.p.y(), frame.p.z())
         #  4. rotation from frame.M.GetQuaternion() -> (x, y, z, w)
         #  5. send it with self.tf_broadcaster.sendTransform(...)
+
+        t = TransformStamped()
+        t.header.stamp = self.get_clock().now().to_msg()
+        t.header.frame_id = self.robot_base_frame
+        t.child_frame_id = tf_name
+        # position
+        t.transform.translation.x = frame.p.x()
+        t.transform.translation.y = frame.p.y()
+        t.transform.translation.z = frame.p.z()
+        # orientation
+        quat = frame.M.GetQuaternion()
+        t.transform.rotation.x = quat[0]
+        t.transform.rotation.y = quat[1]
+        t.transform.rotation.z = quat[2]
+        t.transform.rotation.w = quat[3]
+        # Send the transformation
+        self.tf_broadcaster.sendTransform(t)
         pass
 
 def main(args=None):

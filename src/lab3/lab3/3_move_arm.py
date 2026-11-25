@@ -35,12 +35,21 @@ class TiagoArucoGrasp(Node):
             "arm_tool_joint",
         ]
 
-        # TODO (slide "Task 3", see the pymoveit2 slides of Lab 2):
+        # TODO (slide "Task 3", see the pymoveit2 slides of Lab 2 - basic_pose):
         #  - create the MoveIt 2 interface and store it in self.moveit2, with:
         #      node=self, joint_names=JOINT_NAMES, base_link_name=self.robot_base_frame,
         #      end_effector_name="gripper_grasping_frame", group_name="arm_torso",
         #      callback_group=callback_group
+        self.moveit2 = MoveIt2(
+            node=self,
+            joint_names=JOINT_NAMES,
+            base_link_name=self.robot_base_frame,
+            end_effector_name="gripper_grasping_frame",
+            group_name="arm_torso",
+            callback_group=callback_group,
+        )
         #  - set the planner: self.moveit2.planner_id = "RRTConnectkConfigDefault"
+        self.moveit2.planner_id = "RRTConnectkConfigDefault"
 
         # Spin the node in background thread(s)
         self.mt_executor = rclpy.executors.MultiThreadedExecutor(2)
@@ -67,11 +76,32 @@ class TiagoArucoGrasp(Node):
         #     (self.tf_buffer.lookup_transform, with a timeout, e.g.
         #     rclpy.duration.Duration(seconds=2)); if it raises a TransformException,
         #     log an error (is 2_aruco_grasp_pose_broadcaster running?) and return
+        try:
+            self.t_base_marker = self.tf_buffer.lookup_transform(self.robot_base_frame, self.target_frame, rclpy.time.Time())
+        except TransformException as ex:
+            self.get_logger().error(f'Could not transform {self.robot_base_frame} to {self.target_frame}: {ex}')
+            return
         #  2. extract the position [x, y, z] and the quaternion [x, y, z, w]
+        position = [
+            self.t_base_marker.transform.translation.x,
+            self.t_base_marker.transform.translation.y,
+            self.t_base_marker.transform.translation.z,
+        ]
+        rotation = [
+            self.t_base_marker.transform.rotation.x,
+            self.t_base_marker.transform.rotation.y,
+            self.t_base_marker.transform.rotation.z,
+            self.t_base_marker.transform.rotation.w,
+        ]
         #  3. move the end effector there with self.moveit2.move_to_pose(position=..., quat_xyzw=...)
+        self.moveit2.move_to_pose(position=position, quat_xyzw=rotation)
         #  4. wait for the motion with self.moveit2.wait_until_executed():
         #     it returns True if the motion succeeded, so log the result
-        pass
+        succeeded = self.moveit2.wait_until_executed()
+        if succeeded:
+            self.get_logger().info('Move to the ArUco approach pose completed successfully')
+        else:
+            self.get_logger().error('Move to the ArUco approach pose failed')
 
 
 def main(args=None):
