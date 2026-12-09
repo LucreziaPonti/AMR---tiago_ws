@@ -49,7 +49,7 @@ def generate_launch_description():
             get_package_share_directory('nav2_bringup'), 'launch'),
             '/bringup_launch.py']),
         launch_arguments={
-            'map': map_path,
+            'map': map_path, #The map parameter is need by bringup_launch.py but is not used in case slam is active
             'use_sim_time': use_sim_time,
             'slam': 'True',
             'params_file': param_dir}.items(),
