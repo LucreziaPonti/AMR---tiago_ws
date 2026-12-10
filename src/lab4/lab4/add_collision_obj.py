@@ -34,11 +34,11 @@ def main():
     # Create node for this example
     node = Node("example_add_collision_obj")
 
-    obj_type = "BOX"
+    obj_type = "BOX" # "BOX", "SPHERE" or "CYLINDER"
     obj_id = "10"
-    position = [0.5, 0.0, 0.5]
+    position = [0.5, 0.0, 0.5] # [m], w.r.t. base_link
     quat_xyzw = [1.0, 0.0, 0.0, 0.0]
-    dimensions = [0.1, 0.1, 0.1]
+    dimensions = [0.1, 0.1, 0.1]  #[m] box:[x,y,z], sphere:[r], cylinder: [r,h]
 
     # Create callback group that allows execution of callbacks in parallel without restrictions
     callback_group = ReentrantCallbackGroup()
@@ -67,9 +67,21 @@ def main():
     #       "SPHERE":   moveit2.add_collision_sphere(...)    with radius=dimensions[0]
     #       "CYLINDER": moveit2.add_collision_cylinder(...)  with radius=dimensions[0],
     #                                                             height=dimensions[1]
+    if obj_type=="BOX":
+        moveit2.add_collision_box(id=obj_id, position=position,quat_xyzw=quat_xyzw, size=dimensions)
+    elif obj_type=="SPHERE":
+        moveit2.add_collision_sphere(id=obj_id, position=position,quat_xyzw=quat_xyzw, radius=dimensions[0])
+    elif obj_type=="CYLINDER":
+        moveit2.add_collision_cylinder(id=obj_id, position=position,quat_xyzw=quat_xyzw, radius=dimensions[0], height=dimensions[1])
     #  2. for any other obj_type: log an error, then rclpy.shutdown(),
     #     executor_thread.join() and exit(1)
+    else:
+        node.get_logger().error('object type not addable')
+        rclpy.shutdown()
+        executor_thread.join()
+        exit(1)
     #  3. log that the collision object was added
+    node.get_logger().info(f"added object: type: '{obj_type}' id:'{obj_id}' position: '{position}' quat: '{quat_xyzw}' dims: '{dimensions}'")
 
     rclpy.shutdown()
     executor_thread.join()

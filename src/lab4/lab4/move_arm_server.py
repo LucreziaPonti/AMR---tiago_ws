@@ -5,7 +5,7 @@ from rclpy.node import Node
 from pymoveit2 import MoveIt2
 
 # Service type defined in the lab4_interfaces pkg (slide "Exercise - Part 2: Service Interface")
-from lab4_interfaces.srv import MoveToPose
+from lab4_interface.srv import MoveToPose
 
 ##############################
 # Tiago Parameters
@@ -41,13 +41,24 @@ class MoveArmServer(Node):
         #    parameters above and callback_group=ReentrantCallbackGroup():
         #    its callbacks (joint states, planning, execution) must keep running
         #    while the service callback waits for the motion
+        self.moveit2 = MoveIt2(
+            node=self,
+            joint_names=JOINT_NAMES,
+            base_link_name=BASE_LINK_NAME,
+            end_effector_name=END_EFFECTOR_NAME,
+            group_name=GROUP_NAME,
+            callback_group=ReentrantCallbackGroup(),
+        )
         #  - set the planner: self.moveit2.planner_id = "RRTConnectkConfigDefault"
+        self.moveit2.planner_id = "RRTConnectkConfigDefault"
 
         # TODO (slide "Exercise - Part 2: Server Node"):
         #  - create the service and store it in self.srv:
         #      self.create_service(MoveToPose, "move_to_pose", self.move_to_pose_callback,
         #                          callback_group=MutuallyExclusiveCallbackGroup())
         #    (one request at a time: a new motion cannot start while the arm is moving)
+        self.srv=self.create_service(MoveToPose, "move_to_pose", self.move_to_pose_callback,
+                                  callback_group=MutuallyExclusiveCallbackGroup())
 
         if not hasattr(self, "srv"):
             self.get_logger().error("self.srv does not exist: complete the TODOs above first")
@@ -58,12 +69,18 @@ class MoveArmServer(Node):
         # TODO (slide "Exercise - Part 2: Server Node"):
         #  1. read the target from request.target: position [x, y, z] and
         #     orientation [x, y, z, w], and log it with request.cartesian
+        self.get_logger().info(f"service request received: pose: '{request.target}' - cartesian: '{request.cartesian}'")
         #  2. move with self.moveit2.move_to_pose(position=..., quat_xyzw=...,
         #     cartesian=request.cartesian)
+        self.moveit2.move_to_pose(position=request.target.position, quat_xyzw=request.target.orientation,     cartesian=request.cartesian)
         #  3. wait with self.moveit2.wait_until_executed(): it returns True if the
         #     motion succeeded (False if planning or execution failed)
+        response.success = self.moveit2.wait_until_executed()
         #  4. fill response.success and response.message, and log the result
-
+        if response.success:
+            response.message = 'motion succeded'
+        else: 
+            response.message = 'motion failed'
         return response
 
 

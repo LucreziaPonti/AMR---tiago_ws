@@ -11,6 +11,7 @@
   <depend>rclpy</depend>
   <depend>rcl</depend>
   <depend>numpy</depend>
+  <depend>lab4_interface</depend>
   <!-- TODO (slide "Exercise - Part 2: Interface Package"):
        add the dependency on the lab4_interfaces pkg -->
 

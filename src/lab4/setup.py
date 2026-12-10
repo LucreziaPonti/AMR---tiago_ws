@@ -24,6 +24,8 @@ setup(
             "frame_listener = lab4.frame_listener:main",
             # TODO (slide "Exercise - Part 2"): add the nodes move_arm_server
             # (lab4.move_arm_server:main) and move_arm_client (lab4.move_arm_client:main)
+            "move_arm_server = lab4.move_arm_server:main",
+            "move_arm_client = lab4.move_arm_client:main",
         ],
     },
 )

@@ -56,9 +56,14 @@ def main():
 
     # TODO (slides "Collision Objects in Moveit2" and "clear_collision_obj and frame_listener"):
     #  1. remove all the collision objects with moveit2.clear_all_collision_objects()
+    clear_result = moveit2.clear_all_collision_objects()
     #  2. it returns None if the planning scene could not be updated:
     #     in that case log an error, otherwise log that the planning scene was cleared
-
+    if clear_result is None:
+        node.get_logger().error("Clear_collision_obj - could not update the planning scene")
+    else:
+        node.get_logger().info("Clear_collision_obj - successfully updated the planning scene")
+    
     rclpy.shutdown()
     executor_thread.join()
     exit(0)
