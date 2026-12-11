@@ -81,8 +81,7 @@ class PointProjection(Node):
         R, _ = cv2.Rodrigues(camera_pose[:3, :3])
         t = camera_pose[:3, 3]
         points3d = points3d.reshape(-1, 3).astype(np.float32)
-        points2d, _ = cv2.projectPoints(
-        points3d, R, t, cam_K, cam_D)
+        points2d, _ = cv2.projectPoints(points3d, R, t, cam_K, cam_D)
         return points2d.squeeze()
         # raise NotImplementedError("project")
 

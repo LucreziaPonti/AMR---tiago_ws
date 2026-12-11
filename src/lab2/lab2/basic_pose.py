@@ -1,4 +1,5 @@
 from threading import Thread
+import argparse
 import rclpy
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.node import Node
@@ -32,14 +33,29 @@ GROUP_NAME = "arm_torso"
 
 
 def main():
+
+
+    parser = argparse.ArgumentParser(description="Move the Tiago arm to a target pose")
+    parser.add_argument("x", type=float, help="Target x position [m]") /
+    parser.add_argument("y", type=float, help="Target y position [m]")
+    parser.add_argument("z", type=float, help="Target z position [m]")
+    parser.add_argument("qx", type=float, help="Target quaternion x")
+    parser.add_argument("qy", type=float, help="Target quaternion y")
+    parser.add_argument("qz", type=float, help="Target quaternion z")
+    parser.add_argument("qw", type=float, help="Target quaternion w")
+    args = parser.parse_args()
+
     rclpy.init()
 
     # Create node for this example
     node = Node("example_tiago_pose")
 
     # Target pose of the end effector (arm_tool_link) w.r.t. base_link
-    position = [0.5, 0.0, 1.0]          # x, y, z [m]
-    quat_xyzw = [0.0, 0.0, 0.0, 1.0]    # x, y, z, w
+    position = [args.x, args.y, args.z]
+    quat_xyzw = [args.qx, args.qy, args.qz, args.qw]
+    
+    #position = [0.5, 0.0, 1.0]          # x, y, z [m]
+    #quat_xyzw = [0.0, 0.0, 0.0, 1.0]    # x, y, z, w
 
     # TODO (slides "Tip! PyKDL"):
     #  - build a kdl.Rotation from quat_xyzw (Rotation.Quaternion(x, y, z, w))
