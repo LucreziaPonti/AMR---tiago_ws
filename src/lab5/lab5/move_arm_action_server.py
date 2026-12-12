@@ -127,19 +127,24 @@ class MoveArmActionServer(Node):
         # TODO (slide "Exercise: Server Node - Execute Callback"):
         #  1. read the target from goal_handle.request.target: position [x, y, z] and
         #     orientation [x, y, z, w], and goal_handle.request.cartesian; log them
-        target = goal_handle.request.target
+        ###target = goal_handle.request.target -- change from solution
+        p = goal_handle.request.target.position
+        q = goal_handle.request.target.orientation
+        position = [p.x, p.y, p.z]
+        quat_xyzw = [q.x, q.y, q.z, q.w]
         cartesian = goal_handle.request.cartesian
-        self.get_logger().info(f"target recieved: pose: '{target}' - cartesian: '{cartesian}'")
+        self.get_logger().info(f"Moving to {{position: {position}, quat_xyzw: {quat_xyzw}}}, cartesian: {cartesian}")
         # 2. publish a feedback with state "PLANNING" (self.publish_feedback), then plan:
         # trajectory = self.moveit2.plan(position=..., quat_xyzw=..., cartesian=...)
         # - if goal_handle.is_cancel_requested: goal_handle.canceled() and
         # return self.make_result(False, "Goal canceled before execution")
         # - if trajectory is None: goal_handle.abort() and
         # return self.make_result(False, "Planning failed")
-        self.publish_feedback(goal_handle,"PLANNING", target)
-        trajectory = self.moveit2.plan(position=target.position, quat_xyzw=target.orientation, cartesian=cartesian)
-        if goal_handle.is_cancel_requested: # once, when EXECUTING
-            self.moveit2.cancel_execution()
+        self.publish_feedback(goal_handle,"PLANNING", position) ### only position no orientation apparently
+        trajectory = self.moveit2.plan(position=position, quat_xyzw=quat_xyzw, cartesian=cartesian)
+        if goal_handle.is_cancel_requested: 
+            #self.moveit2.cancel_execution() # cancel_execution() works only after the trajectory has been accepted (EXECUTING)
+            goal_handle.canceled()
             return self.make_result(False, "Goal canceled before execution")
         if trajectory is None:
             goal_handle.abort()
@@ -153,11 +158,15 @@ class MoveArmActionServer(Node):
         # stop the arm with self.moveit2.cancel_execution() (only once!)
         # - publish a feedback with state "EXECUTING"
         # - self.feedback_rate.sleep()
+        cancel_sent = False ### to ensure the cancel_execution() is called only once, when the state is EXECUTING
         while self.moveit2.query_state() != MoveIt2State.IDLE:
-        if goal_handle.is_cancel_requested and self.moveit2.query_state() == MoveIt2State.EXECUTING: # once, when EXECUTING
-            self.moveit2.cancel_execution()
-            self.publish_feedback(goal_handle,"EXECUTING",target)
-        self.feedback_rate.sleep() # self.create_rate(10.0)
+            if goal_handle.is_cancel_requested and not cancel_sent and self.moveit2.query_state() == MoveIt2State.EXECUTING: # once, when EXECUTING
+                self.get_logger().info("Stopping the arm")
+                self.moveit2.cancel_execution()
+                cancel_sent = True
+            
+            self.publish_feedback(goal_handle,"EXECUTING",position)
+            self.feedback_rate.sleep() # self.create_rate(10.0)
 
         # 5. final state of the goal:
         # - self.moveit2.motion_suceeded (spelled this way in pymoveit2):
@@ -174,8 +183,7 @@ class MoveArmActionServer(Node):
         else:
             goal_handle.abort()
             return self.make_result(False, "Motion failed (execution)")
-        return result
-
+        
 
     def publish_feedback(self, goal_handle, state, target_position):
         current_pose = self.get_end_effector_pose()
@@ -192,14 +200,8 @@ class MoveArmActionServer(Node):
         #  2. fill feedback.state (state), feedback.current_pose (current_pose) and
         #     feedback.distance: math.dist([x, y, z] of current_pose.position, target_position)
         feedback.state = state
-        feedback.current_pose.position.x = target_position.position.x
-        feedback.current_pose.position.y = target_position.position.x
-        feedback.current_pose.position.z = target_position.position.x
-        feedback.current_pose.orientation.x = target_position.orientation.x
-        feedback.current_pose.orientation.y = target_position.orientation.y
-        feedback.current_pose.orientation.z = target_position.orientation.z
-        feedback.current_pose.orientation.w = target_position.orientation.w
-        feedback.distance = math.dist(current_position, target_position)
+        feedback.current_pose = current_pose
+        feedback.distance = math.dist(current_pose.position, target_position)
 
         #  3. publish it: goal_handle.publish_feedback(feedback)
         goal_handle.publish_feedback(feedback)
