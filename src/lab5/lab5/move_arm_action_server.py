@@ -79,6 +79,11 @@ class MoveArmActionServer(Node):
         #                   goal_callback=self.goal_callback,
         #                   cancel_callback=self.cancel_callback,
         #                   callback_group=MutuallyExclusiveCallbackGroup())
+        self.action_server = ActionServer(self, MoveToPose, "move_to_pose",
+            execute_callback=self.execute_callback,
+            goal_callback=self.goal_callback,
+            cancel_callback=self.cancel_callback,
+            callback_group=MutuallyExclusiveCallbackGroup())
 
         if not hasattr(self, "action_server"):
             self.get_logger().error("self.action_server does not exist: complete the TODO above first")
@@ -92,15 +97,24 @@ class MoveArmActionServer(Node):
         #  - otherwise: set self.busy = True, log, and return GoalResponse.ACCEPT
         #  (self.busy goes back to False in execute_callback, when the goal is finished)
 
+        if self.busy: # one goal at a time
+            self.get_logger().warn("A goal is already being executed - new goal rejected")
+            return GoalResponse.REJECT
+
+        self.busy = True # back to False at the end of the goal
+        self.get_logger().info("new goal ACCEPTED - setting state to busy")
+
         # default of rclpy: accept every goal
         return GoalResponse.ACCEPT
 
     def cancel_callback(self, goal_handle):
         # TODO (slide "Exercise: Server Node - Callbacks"):
         #  accept the cancel requests: log and return CancelResponse.ACCEPT
+        self.get_logger().info("cancel request ACCEPTED - cancelling...")
+        return CancelResponse.ACCEPT # the default rejects every cancel
 
         # default of rclpy: reject every cancel request
-        return CancelResponse.REJECT
+        #return CancelResponse.REJECT
 
     def execute_callback(self, goal_handle):
         try:
@@ -113,27 +127,55 @@ class MoveArmActionServer(Node):
         # TODO (slide "Exercise: Server Node - Execute Callback"):
         #  1. read the target from goal_handle.request.target: position [x, y, z] and
         #     orientation [x, y, z, w], and goal_handle.request.cartesian; log them
-        #  2. publish a feedback with state "PLANNING" (self.publish_feedback), then plan:
-        #       trajectory = self.moveit2.plan(position=..., quat_xyzw=..., cartesian=...)
-        #     - if goal_handle.is_cancel_requested: goal_handle.canceled() and
-        #       return self.make_result(False, "Goal canceled before execution")
-        #     - if trajectory is None: goal_handle.abort() and
-        #       return self.make_result(False, "Planning failed")
-        #  3. execute (non-blocking): self.moveit2.execute(trajectory)
-        #  4. while self.moveit2.query_state() != MoveIt2State.IDLE:
-        #     - if goal_handle.is_cancel_requested and the state is MoveIt2State.EXECUTING:
-        #       stop the arm with self.moveit2.cancel_execution() (only once!)
-        #     - publish a feedback with state "EXECUTING"
-        #     - self.feedback_rate.sleep()
-        #  5. final state of the goal:
-        #     - self.moveit2.motion_suceeded (spelled this way in pymoveit2):
-        #       goal_handle.succeed(), return self.make_result(True, "Motion executed")
-        #     - else, if goal_handle.is_cancel_requested:
-        #       goal_handle.canceled(), return self.make_result(False, "Motion canceled")
-        #     - else: goal_handle.abort(), return self.make_result(False, "Motion failed (execution)")
+        target = goal_handle.request.target
+        cartesian = goal_handle.request.cartesian
+        self.get_logger().info(f"target recieved: pose: '{target}' - cartesian: '{cartesian}'")
+        # 2. publish a feedback with state "PLANNING" (self.publish_feedback), then plan:
+        # trajectory = self.moveit2.plan(position=..., quat_xyzw=..., cartesian=...)
+        # - if goal_handle.is_cancel_requested: goal_handle.canceled() and
+        # return self.make_result(False, "Goal canceled before execution")
+        # - if trajectory is None: goal_handle.abort() and
+        # return self.make_result(False, "Planning failed")
+        self.publish_feedback(goal_handle,"PLANNING", target)
+        trajectory = self.moveit2.plan(position=target.position, quat_xyzw=target.orientation, cartesian=cartesian)
+        if goal_handle.is_cancel_requested: # once, when EXECUTING
+            self.moveit2.cancel_execution()
+            return self.make_result(False, "Goal canceled before execution")
+        if trajectory is None:
+            goal_handle.abort()
+            return self.make_result(False, "Planning failed")
 
-        goal_handle.abort()
-        return self.make_result(False, "move_to_pose() not implemented yet")
+
+        # 3. execute (non-blocking): self.moveit2.execute(trajectory)
+        self.moveit2.execute(trajectory)
+        # 4. while self.moveit2.query_state() != MoveIt2State.IDLE:
+        # - if goal_handle.is_cancel_requested and the state is MoveIt2State.EXECUTING:
+        # stop the arm with self.moveit2.cancel_execution() (only once!)
+        # - publish a feedback with state "EXECUTING"
+        # - self.feedback_rate.sleep()
+        while self.moveit2.query_state() != MoveIt2State.IDLE:
+        if goal_handle.is_cancel_requested and self.moveit2.query_state() == MoveIt2State.EXECUTING: # once, when EXECUTING
+            self.moveit2.cancel_execution()
+            self.publish_feedback(goal_handle,"EXECUTING",target)
+        self.feedback_rate.sleep() # self.create_rate(10.0)
+
+        # 5. final state of the goal:
+        # - self.moveit2.motion_suceeded (spelled this way in pymoveit2):
+        # goal_handle.succeed(), return self.make_result(True, "Motion executed")
+        # - else, if goal_handle.is_cancel_requested:
+        # goal_handle.canceled(), return self.make_result(False, "Motion canceled")
+        # - else: goal_handle.abort(), return self.make_result(False, "Motion failed (execution)")
+        if self.moveit2.motion_suceeded: # (sic)
+            goal_handle.succeed()
+            return self.make_result(True, "Motion executed")
+        elif goal_handle.is_cancel_requested:
+            goal_handle.canceled()
+            return self.make_result(False, "Motion canceled")
+        else:
+            goal_handle.abort()
+            return self.make_result(False, "Motion failed (execution)")
+        return result
+
 
     def publish_feedback(self, goal_handle, state, target_position):
         current_pose = self.get_end_effector_pose()
@@ -146,9 +188,21 @@ class MoveArmActionServer(Node):
 
         # TODO (slide "Exercise: Server Node - Feedback"):
         #  1. create the feedback: MoveToPose.Feedback()
+        feedback = MoveToPose.Feedback()
         #  2. fill feedback.state (state), feedback.current_pose (current_pose) and
         #     feedback.distance: math.dist([x, y, z] of current_pose.position, target_position)
+        feedback.state = state
+        feedback.current_pose.position.x = target_position.position.x
+        feedback.current_pose.position.y = target_position.position.x
+        feedback.current_pose.position.z = target_position.position.x
+        feedback.current_pose.orientation.x = target_position.orientation.x
+        feedback.current_pose.orientation.y = target_position.orientation.y
+        feedback.current_pose.orientation.z = target_position.orientation.z
+        feedback.current_pose.orientation.w = target_position.orientation.w
+        feedback.distance = math.dist(current_position, target_position)
+
         #  3. publish it: goal_handle.publish_feedback(feedback)
+        goal_handle.publish_feedback(feedback)
 
     def get_end_effector_pose(self):
         # Latest transform base_link -> arm_tool_link (see frame_listener in Lab 4)

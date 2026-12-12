@@ -22,6 +22,9 @@ setup(
             # TODO (slide "Exercise"): add the nodes move_arm_action_server
             # (lab5.move_arm_action_server:main) and move_arm_action_client
             # (lab5.move_arm_action_client:main)
+            "move_arm_action_server = lab5.move_arm_action_server:main",
+            "move_arm_action_client = lab5.move_arm_action_client:main",
+
         ],
     },
 )
