@@ -1,0 +1,67 @@
+import math
+
+import rclpy
+from action_msgs.msg import GoalStatus
+from nav2_msgs.action import NavigateToPose
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+
+
+def navigate_to_pose(node, client, x, y, yaw_deg, cancel_after=0.0):
+    """Send the robot to (x, y, yaw) in the map frame and wait: return the final status of the goal."""
+    # Called at every feedback
+    def feedback_callback(feedback_msg):
+        # TODO (slide "Exercise: navigate_to_pose_client"):
+        #  log feedback_msg.feedback.distance_remaining (and navigation_time.sec,
+        #  number_of_recoveries) at most once per second: throttle_duration_sec=1.0
+        pass
+
+    node.get_logger().info(f"Goal: x={x:.2f} m, y={y:.2f} m, yaw={yaw_deg:.1f} deg")
+
+    # TODO (slides "Part 3: the NavigateToPose Action" and "Exercise: navigate_to_pose_client"):
+    #  1. create the goal: NavigateToPose.Goal(), and fill goal.pose (a PoseStamped):
+    #     header.frame_id "map", header.stamp node.get_clock().now().to_msg(),
+    #     pose.position (x, y), pose.orientation: z = sin(yaw / 2), w = cos(yaw / 2) (yaw in rad)
+    #  2. send it as in Lab 5: client.send_goal_async(goal, feedback_callback=feedback_callback),
+    #     and wait for the goal handle with rclpy.spin_until_future_complete(node, ..., timeout_sec=5.0).
+    #     If the future is not done after 5 s the response got lost: send the goal again
+    #  3. if the goal is not accepted: log an error and return GoalStatus.STATUS_ABORTED
+    #  4. result_future = goal_handle.get_result_async()
+    #     - if cancel_after > 0.0: wait for it with timeout_sec=cancel_after; if it is still
+    #       not done, log and cancel with goal_handle.cancel_goal_async() (wait for that future)
+    #     - wait until result_future is complete
+    #  5. the result of NavigateToPose is empty: status = result_future.result().status
+    #     log it (GoalStatus.STATUS_SUCCEEDED, STATUS_CANCELED, else aborted) and return it
+
+    return GoalStatus.STATUS_ABORTED
+
+
+def main(args=None):
+    rclpy.init(args=args)
+
+    # Nav2 runs on the simulation clock (/clock): this node too
+    node = Node("navigate_to_pose_client", parameter_overrides=[Parameter("use_sim_time", value=True)])
+
+    # Goal pose of the robot in the map frame: x [m], y [m], yaw [deg]
+    # ROS parameters: ros2 run lab6 navigate_to_pose_client --ros-args -p x:=1.0 -p y:=-1.5 -p yaw:=90.0
+    x = node.declare_parameter("x", 1.0).value
+    y = node.declare_parameter("y", -1.5).value
+    yaw_deg = node.declare_parameter("yaw", 90.0).value
+
+    # > 0: cancel the goal if it is not finished after this time [s]
+    cancel_after = node.declare_parameter("cancel_after", 0.0).value
+
+    # Nav2 (bt_navigator) is the action server
+    client = ActionClient(node, NavigateToPose, "navigate_to_pose")
+    while not client.wait_for_server(timeout_sec=1.0):
+        node.get_logger().info("Waiting for action server /navigate_to_pose...")
+
+    navigate_to_pose(node, client, x, y, yaw_deg, cancel_after)
+
+    node.destroy_node()
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

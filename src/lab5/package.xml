@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lab5</name>
+  <version>0.0.0</version>
+  <description>Lab 5: action server and client to move the Tiago arm</description>
+  <maintainer email="student@todo.todo">student</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>pymoveit2</depend>
+  <depend>rclpy</depend>
+  <depend>tf2_ros</depend>
+  <depend>action_msgs</depend>
+  <!-- TODO (slide "Exercise: Interface Package"):
+       add the dependency on the lab5_interfaces pkg -->
+
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

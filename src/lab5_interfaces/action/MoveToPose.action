@@ -1,0 +1,16 @@
+# Goal: target pose of the end-effector (arm_tool_link), w.r.t. base_link
+geometry_msgs/Pose target
+# true: straight-line Cartesian path, false: OMPL planner
+bool cartesian
+---
+# Result
+bool success
+string message
+---
+# Feedback (published periodically while the goal is running)
+# "PLANNING" or "EXECUTING"
+string state
+# current pose of the end-effector (arm_tool_link), w.r.t. base_link
+geometry_msgs/Pose current_pose
+# distance [m] between the current and the target position of the end-effector
+float64 distance
