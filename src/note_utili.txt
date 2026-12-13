@@ -289,6 +289,11 @@ moveit2.add_collision_cylinder(id=obj_id, position=position, quat_xyzw=quat_xyzw
 moveit2.remove_collision_object(id=obj_id)
 moveit2.clear_all_collision_objects()
 
+***** service server 
+    self.srv=self.create_service(type, "nome", self.srv_callback, callback_group=MutuallyExclusiveCallbackGroup())
+    ... do the service inside the srv_callback
+
+
 ***** service client
     client = node.create_client(type, "nome")
     while not client.wait_for_service(timeout_sec=1.0):
@@ -299,14 +304,87 @@ moveit2.clear_all_collision_objects()
     rclpy.spin_until_future_complete(node, client_future)
     response = client_future.result()
 
-***** service server 
-    self.srv=self.create_service(type, "nome", self.srv_callback, callback_group=MutuallyExclusiveCallbackGroup())
-    ... do the service inside the srv_callback
 
 
 ******************************************** LAB 5 - actions 
 
+***** action server
+    self.feedback_rate = self.create_rate(FEEDBACK_RATE)
+    self.action_server = ActionServer(self, TYPE, "name", 
+                execute_callback=self.execute_callback, ## function names
+                goal_callback=self.goal_callback,
+                cancel_callback=self.cancel_callback,
+                callback_group=MutuallyExclusiveCallbackGroup())
 
+    def goal_callback(self, goal_request):
+        if self.busy: # already accepted one              
+            return GoalResponse.REJECT
+        # default of rclpy: accept every goal
+        return GoalResponse.ACCEPT
+    
+    def cancel_callback(self, goal_handle):
+        return CancelResponse.ACCEPT # the default rejects every cancel
+
+    def execute_callback(self, goal_handle):
+        try:
+            return self.do_service(goal_handle)
+        finally:
+            self.busy = False # Whatever happened to this goal, the server can accept a new one
+    def do_service(self, goal_handle):
+        #do sht 
+        goal_handle.publish_feedback(feedback) # good practice to do in a separate function like self.publish_fb(info) that builds the feedback element (feedback = TYPE.Feedback())
+        if goal_handle.is_cancel_requested: 
+            goal_handle.canceled()
+            return self.make_result(False, "Goal canceled before execution")
+        if trajectory is None:
+            goal_handle.abort()
+            return self.make_result(False, "Planning failed")
+        # do other stuff
+        #publish feedback
+        if sth happened that made action finished: # (sic)
+            goal_handle.succeed()
+            return self.make_result(True, "Motion executed")
+        elif goal_handle.is_cancel_requested:
+            goal_handle.canceled()
+            return self.make_result(False, "Motion canceled")
+        else:
+            goal_handle.abort()
+            return self.make_result(False, "Motion failed (execution)")
+    
+    def make_result(self, success, message):
+        result = TYPE.Result()
+        result.success = success
+        result.message = message
+        return result
+
+
+***** action client 
+    client = ActionClient(node, TYPE, "move_to_pose")
+    while not client.wait_for_server(timeout_sec=1.0):
+        node.get_logger().info("Waiting for action server /move_to_pose...")
+    goal = TYPE.Goal()
+    send_goal_future = client.send_goal_async(goal, feedback_callback=feedback_callback)
+    rclpy.spin_until_future_complete(node, send_goal_future)
+    goal_handle = send_goal_future.result()
+    if not goal_handle.accepted:
+        node.destroy_node()
+        rclpy.shutdown()
+        return
+    result_future = goal_handle.get_result_async()
+    if cancel_after > 0.0:
+        rclpy.spin_until_future_complete(node, result_future, timeout_sec=cancel_after)
+        if not result_future.done():
+            node.get_logger().warn("Canceling the goal...")
+            cancel_future = goal_handle.cancel_goal_async()
+            rclpy.spin_until_future_complete(node, cancel_future)
+            if len(cancel_future.result().goals_canceling) == 0:
+                node.get_logger().warn("Cancel request rejected")
+    rclpy.spin_until_future_complete(node, result_future)
+    status = result_future.result().status
+    result = result_future.result().result
+
+
+Press Ctrl+C on ros2 action send goal while the arm moves: it sends a cancel request, the arm stops and the goal ends with CANCELED
 ******************************************** LAB 6 - nav2
 
 

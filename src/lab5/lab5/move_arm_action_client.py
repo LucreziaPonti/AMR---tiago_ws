@@ -20,12 +20,6 @@ def main(args=None):
     # > 0: cancel the goal if it is not finished after this time [s]
     cancel_after = 0.0
 
-    # Called every time the server publishes a feedback
-    def feedback_callback(feedback_msg):
-        # TODO (slide "Exercise: Client Node"):
-        #  log feedback_msg.feedback.state and feedback_msg.feedback.distance
-        pass
-
     # TODO (slide "Exercise: Client Node"):
     #  1. create the client: ActionClient(node, MoveToPose, "move_to_pose"), and wait
     #     for the server: while not client.wait_for_server(timeout_sec=1.0): log and retry
