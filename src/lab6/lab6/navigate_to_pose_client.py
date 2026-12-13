@@ -15,6 +15,7 @@ def navigate_to_pose(node, client, x, y, yaw_deg, cancel_after=0.0):
         # TODO (slide "Exercise: navigate_to_pose_client"):
         #  log feedback_msg.feedback.distance_remaining (and navigation_time.sec,
         #  number_of_recoveries) at most once per second: throttle_duration_sec=1.0
+        node.get_logger().info(f"Distance remaining: {feedback_msg.feedback.distance_remaining:.2f} m")
         pass
 
     node.get_logger().info(f"Goal: x={x:.2f} m, y={y:.2f} m, yaw={yaw_deg:.1f} deg")
@@ -23,17 +24,55 @@ def navigate_to_pose(node, client, x, y, yaw_deg, cancel_after=0.0):
     #  1. create the goal: NavigateToPose.Goal(), and fill goal.pose (a PoseStamped):
     #     header.frame_id "map", header.stamp node.get_clock().now().to_msg(),
     #     pose.position (x, y), pose.orientation: z = sin(yaw / 2), w = cos(yaw / 2) (yaw in rad)
+    goal = NavigateToPose.Goal()
+    goal.pose.header.frame_id = "map"
+    goal.pose.header.stamp = node.get_clock().now().to_msg()
+    goal.pose.pose.position.x = x
+    goal.pose.pose.position.y = y
+    goal.pose.pose.position.z = 0.0
+    goal.pose.pose.orientation.x = 0.0
+    goal.pose.pose.orientation.y = 0.0
+    goal.pose.pose.orientation.z = math.sin(math.radians(yaw_deg) / 2.0)
+    goal.pose.pose.orientation.w = math.cos(math.radians(yaw_deg) / 2.0)
     #  2. send it as in Lab 5: client.send_goal_async(goal, feedback_callback=feedback_callback),
     #     and wait for the goal handle with rclpy.spin_until_future_complete(node, ..., timeout_sec=5.0).
     #     If the future is not done after 5 s the response got lost: send the goal again
+    client_future = client.send_goal_async(goal, feedback_callback=feedback_callback)
+    rclpy.spin_until_future_complete(node, client_future, timeout_sec=5.0)
+    if not client_future.done():
+        node.get_logger().warn("Goal request timed out, sending again...")
+        client_future = client.send_goal_async(goal, feedback_callback=feedback_callback)
+        rclpy.spin_until_future_complete(node, client_future, timeout_sec=5.0)
     #  3. if the goal is not accepted: log an error and return GoalStatus.STATUS_ABORTED
+    goal_handle = client_future.result()
+    if not goal_handle.accepted:
+        node.get_logger().error("Goal rejected")
+        return GoalStatus.STATUS_ABORTED
     #  4. result_future = goal_handle.get_result_async()
     #     - if cancel_after > 0.0: wait for it with timeout_sec=cancel_after; if it is still
     #       not done, log and cancel with goal_handle.cancel_goal_async() (wait for that future)
     #     - wait until result_future is complete
+    result_future = goal_handle.get_result_async()
+    if cancel_after > 0.0:
+        rclpy.spin_until_future_complete(node, result_future, timeout_sec=cancel_after)
+        if not result_future.done():
+            node.get_logger().warn("Canceling the goal...")
+            cancel_future = goal_handle.cancel_goal_async()
+            rclpy.spin_until_future_complete(node, cancel_future)
+            if len(cancel_future.result().goals_canceling) == 0:
+                node.get_logger().warn("Cancel request rejected")
+    rclpy.spin_until_future_complete(node, result_future)
     #  5. the result of NavigateToPose is empty: status = result_future.result().status
     #     log it (GoalStatus.STATUS_SUCCEEDED, STATUS_CANCELED, else aborted) and return it
-
+    status = result_future.result().status
+    if status == GoalStatus.STATUS_SUCCEEDED:
+        node.get_logger().info("Goal succeeded")
+        return GoalStatus.STATUS_SUCCEEDED
+    elif status == GoalStatus.STATUS_CANCELED:
+        node.get_logger().info("Goal canceled")
+        return GoalStatus.STATUS_CANCELED
+    else:
+        node.get_logger().error(f"Goal failed with status code: {status}")
     return GoalStatus.STATUS_ABORTED
 
 

@@ -26,6 +26,9 @@ setup(
             # TODO (as in Lab 4 and Lab 5): add the nodes initial_pose_publisher
             # (lab6.initial_pose_publisher:main) and navigate_to_pose_client
             # (lab6.navigate_to_pose_client:main)
+            "initial_pose_publisher = lab6.initial_pose_publisher:main",
+            "navigate_to_pose_client = lab6.navigate_to_pose_client:main",
+            
         ],
     },
 )
