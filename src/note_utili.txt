@@ -401,3 +401,33 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=key_
 # Part 2-3: localization on a saved map
     ros2 launch lab6 navigation.launch.py map_path:=/tiago_ws/maps/my_map rviz:=True
 
+# AMCL subscribes to /initialpose (the same topic as "2D Pose Estimate" in RViz)
+    publisher = node.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
+    msg = PoseWithCovarianceStamped()
+    #  2. fill the header: frame_id "map", stamp node.get_clock().now().to_msg()
+    #  3. fill msg.pose.pose.position (x, y) and msg.pose.pose.orientation from the yaw:
+    #     z = sin(yaw / 2), w = cos(yaw / 2), with the yaw in radians (math.radians(yaw_deg))
+    #  4. fill the variances on the diagonal of msg.pose.covariance (6x6, row-major:
+    #     x, y, z, roll, pitch, yaw): index 0 -> std_xy**2, 7 -> std_xy**2,
+    #     35 -> math.radians(std_yaw_deg)**2
+    msg.pose.covariance[0] = std_xy**2 # var x [m^2]
+    msg.pose.covariance[7] = std_xy**2 # var y
+    msg.pose.covariance[35] = math.radians(std_yaw_deg)**2 # var yaw [rad^2]
+    #  5. publish it with publisher.publish(msg), and log the initial pose
+    publisher.publish(msg)
+
+    # Wait for the new estimate of AMCL
+    start = node.get_clock().now()
+    while not estimates and (node.get_clock().now() - start).nanoseconds < 10e9:
+        rclpy.spin_once(node, timeout_sec=0.1)
+    if not estimates:
+        node.get_logger().warn("No estimate on /amcl_pose: is the localization running (slam:=False)?")
+    else:
+        p = estimates[-1].pose.pose
+        cov = estimates[-1].pose.covariance
+        yaw = math.degrees(2.0 * math.atan2(p.orientation.z, p.orientation.w))
+        node.get_logger().info(
+            f"AMCL estimate: x={p.position.x:.2f} m, y={p.position.y:.2f} m, yaw={yaw:.1f} deg "
+            f"(std x={math.sqrt(cov[0]):.2f} m, y={math.sqrt(cov[7]):.2f} m, "
+            f"yaw={math.degrees(math.sqrt(cov[35])):.1f} deg)"
+        )
