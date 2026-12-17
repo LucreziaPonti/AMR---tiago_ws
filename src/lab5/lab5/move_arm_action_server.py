@@ -85,10 +85,7 @@ class MoveArmActionServer(Node):
             cancel_callback=self.cancel_callback,
             callback_group=MutuallyExclusiveCallbackGroup())
 
-        if not hasattr(self, "action_server"):
-            self.get_logger().error("self.action_server does not exist: complete the TODO above first")
-        else:
-            self.get_logger().info("Action server /move_to_pose ready")
+        self.get_logger().info("Action server /move_to_pose ready")
 
     def goal_callback(self, goal_request):
         # TODO (slide "Exercise: Server Node - Callbacks"):
@@ -201,7 +198,10 @@ class MoveArmActionServer(Node):
         #     feedback.distance: math.dist([x, y, z] of current_pose.position, target_position)
         feedback.state = state
         feedback.current_pose = current_pose
-        feedback.distance = math.dist(current_pose.position, target_position)
+        feedback.distance = math.dist(
+            [current_pose.position.x, current_pose.position.y, current_pose.position.z],
+            target_position
+        )
 
         #  3. publish it: goal_handle.publish_feedback(feedback)
         goal_handle.publish_feedback(feedback)
